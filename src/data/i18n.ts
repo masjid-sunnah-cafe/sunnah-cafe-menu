@@ -93,7 +93,7 @@ export const UI = {
   orderingClosed: { EN: 'The cafe is not accepting orders right now.', FI: 'Kahvila ei vastaanota tilauksia juuri nyt.' },
   approvalRequired: { EN: 'Staff will confirm availability before payment.', FI: 'Henkilökunta vahvistaa saatavuuden ennen maksua.' },
   payNow: { EN: 'Pay now', FI: 'Maksa nyt' },
-  paymentLinkFallback: { EN: 'Payment not working? Pay with the payment link', FI: 'Eikö maksu onnistu? Maksa maksulinkillä' },
+  hostedPaymentHelp: { EN: 'Pay by card, Apple Pay or Google Pay after staff confirm your order.', FI: 'Maksa kortilla, Apple Paylla tai Google Paylla, kun henkilökunta on vahvistanut tilauksesi.' },
   onlinePaymentMinimum: { EN: 'Online payment is available for orders of €1.00 or more.', FI: 'Verkkomaksu on mahdollinen vähintään 1,00 €:n tilauksille.' },
   paymentAmount: { EN: 'Exact amount to pay', FI: 'Tarkka maksettava summa' },
   manualPaymentTitle: { EN: 'Before you pay', FI: 'Ennen kuin maksat' },

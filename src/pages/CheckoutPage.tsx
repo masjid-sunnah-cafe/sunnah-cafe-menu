@@ -7,7 +7,7 @@ import { UI, getL10n } from '../data/i18n'
 import { useCart } from '../hooks/useCart'
 import { useDishes } from '../hooks/useDishes'
 import { formatPrice } from '../lib/format'
-import { MIN_ONLINE_PAYMENT_CENTS } from '../lib/onlinePayment'
+import { MIN_ONLINE_PAYMENT_CENTS, getHostedCheckoutMode } from '../lib/onlinePayment'
 import { Button } from '../components/ui/button'
 import type { FulfillmentLocation, PaymentMethod } from '../lib/types'
 
@@ -135,7 +135,11 @@ export default function CheckoutPage() {
                   <span>
                     <span className="block font-bold">{UI.paymentOptions[id][lang]}</span>
                     <span className="mt-1 block text-sm leading-5 text-brand-text-muted">
-                      {disabled && !loading ? UI.onlinePaymentMinimum[lang] : UI.paymentHelp[id][lang]}
+                      {disabled && !loading
+                        ? UI.onlinePaymentMinimum[lang]
+                        : id === 'sumup_online' && getHostedCheckoutMode()
+                          ? UI.hostedPaymentHelp[lang]
+                          : UI.paymentHelp[id][lang]}
                     </span>
                   </span>
                 </label>

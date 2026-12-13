@@ -154,12 +154,6 @@ export default function OrderStatusPage() {
               {isHostedCheckoutTest() && (
                 <p className="mt-2 text-center text-xs text-brand-text-muted">SumUp Hosted Checkout · {hostedCheckoutMode}</p>
               )}
-              <details className="mt-5 border border-brand-border p-4">
-                <summary className="cursor-pointer text-sm font-bold">{UI.paymentLinkFallback[lang]}</summary>
-                <div className="mt-4">
-                  <PaymentLinkInstructions order={order} lang={lang} />
-                </div>
-              </details>
             </section>
           ) : (
             <section className="mt-5 border border-brand-gold bg-brand-gold/10 p-5">

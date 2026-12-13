@@ -53,15 +53,17 @@ supabase functions deploy sumup-webhook --no-verify-jwt
 
 Online prices are recalculated from the database. A SumUp redirect never marks an order paid: `sumup-webhook` and `get-order-status` retrieve the checkout from SumUp and atomically verify the merchant, currency, amount, and status first.
 
-### Online payment: payment link or Hosted Checkout
+### Online payment: Hosted Checkout or payment link
 
-By default, "Pay now" opens the fixed SumUp payment link and staff confirm the payment manually. SumUp Hosted Checkout can be tested in one browser without affecting customers:
+Production sets `VITE_SUMUP_HOSTED_CHECKOUT=true` in the Vercel project, so "Pay now" opens SumUp Hosted Checkout and the payment is confirmed automatically through `sumup-webhook` and `get-order-status`. Without that variable, "Pay now" falls back to the fixed SumUp payment link and staff confirm the payment manually.
 
-- `https://<site>/?sumup=hosted` creates checkouts with the webhook and expiry fields.
+To compare the two checkout requests in one browser:
+
+- `https://<site>/?sumup=hosted` creates checkouts with the webhook and expiry fields (the production request).
 - `https://<site>/?sumup=minimal` sends only the fields from SumUp's Hosted Checkout example; payment is confirmed when the order page polls `get-order-status`.
-- `https://<site>/?sumup=off` returns the browser to the payment link.
+- `https://<site>/?sumup=off` clears the browser override.
 
-Once Hosted Checkout works, set `VITE_SUMUP_HOSTED_CHECKOUT=true` in Vercel to use it for every customer. SumUp declines online payments below EUR 1.00, so checkout disables online payment for smaller orders.
+`checkout_reference` must stay within SumUp's 64-character limit; longer references are accepted at creation but make the hosted payment step fail. SumUp declines online payments below EUR 1.00, so checkout disables online payment for smaller orders.
 
 Cash and card-on-fulfillment orders enter a 10-minute staff approval window. Physical SumUp reader payments are recorded manually by authenticated staff because SumUp POS Lite does not expose a public order-queue API.
 
