@@ -1,10 +1,11 @@
 import { ArrowLeft, CheckCircle2, Clock3, ExternalLink, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { getOrderStatus } from '../data/orderRepository'
+import { getOrderStatus, startSumupPayment } from '../data/orderRepository'
 import { getL10n, getPaymentStatusLabel, UI } from '../data/i18n'
 import { useCart } from '../hooks/useCart'
 import { formatPrice } from '../lib/format'
+import { getHostedCheckoutMode, isHostedCheckoutTest } from '../lib/onlinePayment'
 import { Button } from '../components/ui/button'
 
 function getCurrentLang() {
@@ -15,17 +16,51 @@ function getCurrentLang() {
 const finishedStatuses = new Set(['completed', 'cancelled', 'expired'])
 const SUMUP_PAYMENT_LINK = 'https://pay.sumup.com/b2c/QVO7LWSX'
 
+function PaymentLinkInstructions({ order, lang }) {
+  const ticket = `#${String(order.ticketNumber).padStart(2, '0')}`
+  const amount = formatPrice(order.totalCents / 100)
+  return (
+    <>
+      <h2 className="font-display text-xl font-bold">{UI.manualPaymentTitle[lang]}</h2>
+      <p className="mt-2 text-sm leading-6 text-brand-text-muted">{UI.manualPaymentIntro[lang]}</p>
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="bg-brand-card p-4">
+          <dt className="text-xs font-bold uppercase text-brand-text-muted">{UI.orderNumber[lang]}</dt>
+          <dd className="mt-1 font-display text-2xl font-bold">{ticket}</dd>
+        </div>
+        <div className="bg-brand-card p-4">
+          <dt className="text-xs font-bold uppercase text-brand-text-muted">{UI.paymentAmount[lang]}</dt>
+          <dd className="mt-1 font-display text-2xl font-bold">{amount}</dd>
+        </div>
+      </dl>
+      <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm font-bold leading-6">
+        <li>{UI.manualPaymentNameInstruction[lang].replace('{number}', ticket)}</li>
+        <li>{UI.manualPaymentAmountInstruction[lang].replace('{amount}', amount)}</li>
+        <li>{UI.manualPaymentVerification[lang]}</li>
+      </ol>
+      <Button asChild className="mt-5 h-12 w-full text-base">
+        <a href={SUMUP_PAYMENT_LINK} target="_blank" rel="noreferrer">
+          {UI.payNow[lang]}
+          <ExternalLink size={18} aria-hidden="true" />
+        </a>
+      </Button>
+    </>
+  )
+}
+
 export default function OrderStatusPage() {
   const { orderId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const { clearCart } = useCart()
   const lang = getCurrentLang()
+  const hostedCheckoutMode = getHostedCheckoutMode()
   const tokenFromUrl = new URLSearchParams(location.hash.slice(1)).get('token')
   const token = orderId ? tokenFromUrl || sessionStorage.getItem(`sunnah-cafe-order:${orderId}`) : null
   const [order, setOrder] = useState(null)
   const [error, setError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [startingPayment, setStartingPayment] = useState(false)
 
   async function refresh() {
     if (!orderId || !token) return
@@ -39,6 +74,20 @@ export default function OrderStatusPage() {
       setError(UI.orderStatusFailed[lang])
     } finally {
       setRefreshing(false)
+    }
+  }
+
+  async function handleHostedPayment() {
+    if (!orderId || !token || startingPayment) return
+    setStartingPayment(true)
+    setError('')
+    try {
+      window.location.assign(await startSumupPayment(orderId, token, hostedCheckoutMode))
+    } catch (paymentError) {
+      console.error('SumUp checkout could not be created:', paymentError)
+      const detail = isHostedCheckoutTest() && paymentError instanceof Error ? ` (${paymentError.message})` : ''
+      setError(`${UI.paymentStartFailed[lang]}${detail}`)
+      setStartingPayment(false)
     }
   }
 
@@ -97,31 +146,26 @@ export default function OrderStatusPage() {
         {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm font-bold text-brand-red">{error}</p>}
 
         {order?.status === 'awaiting_payment' && order.paymentMethod === 'sumup_online' && (
-          <section className="mt-5 border border-brand-gold bg-brand-gold/10 p-5">
-            <h2 className="font-display text-xl font-bold">{UI.manualPaymentTitle[lang]}</h2>
-            <p className="mt-2 text-sm leading-6 text-brand-text-muted">{UI.manualPaymentIntro[lang]}</p>
-            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="bg-brand-card p-4">
-                <dt className="text-xs font-bold uppercase text-brand-text-muted">{UI.orderNumber[lang]}</dt>
-                <dd className="mt-1 font-display text-2xl font-bold">#{String(order.ticketNumber).padStart(2, '0')}</dd>
-              </div>
-              <div className="bg-brand-card p-4">
-                <dt className="text-xs font-bold uppercase text-brand-text-muted">{UI.paymentAmount[lang]}</dt>
-                <dd className="mt-1 font-display text-2xl font-bold">{formatPrice(order.totalCents / 100)}</dd>
-              </div>
-            </dl>
-            <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm font-bold leading-6">
-              <li>{UI.manualPaymentNameInstruction[lang].replace('{number}', `#${String(order.ticketNumber).padStart(2, '0')}`)}</li>
-              <li>{UI.manualPaymentAmountInstruction[lang].replace('{amount}', formatPrice(order.totalCents / 100))}</li>
-              <li>{UI.manualPaymentVerification[lang]}</li>
-            </ol>
-            <Button asChild className="mt-5 h-12 w-full text-base">
-              <a href={SUMUP_PAYMENT_LINK} target="_blank" rel="noreferrer">
-                {UI.payNow[lang]}
-                <ExternalLink size={18} aria-hidden="true" />
-              </a>
-            </Button>
-          </section>
+          hostedCheckoutMode ? (
+            <section className="mt-5">
+              <Button className="h-12 w-full text-base" disabled={startingPayment} onClick={handleHostedPayment}>
+                {startingPayment ? UI.startingPayment[lang] : `${UI.payNow[lang]} · ${formatPrice(order.totalCents / 100)}`}
+              </Button>
+              {isHostedCheckoutTest() && (
+                <p className="mt-2 text-center text-xs text-brand-text-muted">SumUp Hosted Checkout · {hostedCheckoutMode}</p>
+              )}
+              <details className="mt-5 border border-brand-border p-4">
+                <summary className="cursor-pointer text-sm font-bold">{UI.paymentLinkFallback[lang]}</summary>
+                <div className="mt-4">
+                  <PaymentLinkInstructions order={order} lang={lang} />
+                </div>
+              </details>
+            </section>
+          ) : (
+            <section className="mt-5 border border-brand-gold bg-brand-gold/10 p-5">
+              <PaymentLinkInstructions order={order} lang={lang} />
+            </section>
+          )
         )}
 
         {order && (

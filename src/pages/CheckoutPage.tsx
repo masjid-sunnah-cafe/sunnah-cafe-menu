@@ -7,6 +7,7 @@ import { UI, getL10n } from '../data/i18n'
 import { useCart } from '../hooks/useCart'
 import { useDishes } from '../hooks/useDishes'
 import { formatPrice } from '../lib/format'
+import { MIN_ONLINE_PAYMENT_CENTS } from '../lib/onlinePayment'
 import { Button } from '../components/ui/button'
 import type { FulfillmentLocation, PaymentMethod } from '../lib/types'
 
@@ -50,6 +51,10 @@ export default function CheckoutPage() {
   const total = rows.reduce((sum, row) => (
     sum + (row.dish.price + row.selections.reduce((extra, selection) => extra + selection.priceAdjustmentCents, 0) / 100) * row.quantity
   ), 0)
+  const onlinePaymentAvailable = Math.round(total * 100) >= MIN_ONLINE_PAYMENT_CENTS
+  const selectedPayment: PaymentMethod = paymentMethod === 'sumup_online' && !onlinePaymentAvailable
+    ? 'card_on_fulfillment'
+    : paymentMethod
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -62,7 +67,7 @@ export default function CheckoutPage() {
       const result = await createOrder({
         fulfillmentLocation: location,
         customerNote: note.trim(),
-        paymentMethod,
+        paymentMethod: selectedPayment,
         items: rows.map((row) => ({ dishId: row.dishId, quantity: row.quantity, selections: row.selections })),
         idempotencyKey: crypto.randomUUID(),
         statusToken,
@@ -121,18 +126,21 @@ export default function CheckoutPage() {
         <fieldset className="mt-8 border-t border-brand-border pt-6">
           <legend className="font-display text-xl font-bold">{UI.paymentMethod[lang]}</legend>
           <div className="mt-4 grid gap-2">
-            {PAYMENT_OPTIONS.map(({ id, icon: Icon }) => (
-              <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-4 ${paymentMethod === id ? 'border-brand-dark bg-brand-card' : 'border-brand-border'}`}>
-                <input className="mt-1" type="radio" name="payment" value={id} checked={paymentMethod === id} onChange={() => setPaymentMethod(id)} />
-                <Icon className="mt-0.5 flex-none" size={20} aria-hidden="true" />
-                <span>
-                  <span className="block font-bold">{UI.paymentOptions[id][lang]}</span>
-                  <span className="mt-1 block text-sm leading-5 text-brand-text-muted">
-                    {UI.paymentHelp[id][lang]}
+            {PAYMENT_OPTIONS.map(({ id, icon: Icon }) => {
+              const disabled = id === 'sumup_online' && !onlinePaymentAvailable
+              return (
+                <label key={id} className={`flex items-start gap-3 rounded-lg border px-4 py-4 ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${selectedPayment === id ? 'border-brand-dark bg-brand-card' : 'border-brand-border'}`}>
+                  <input className="mt-1" type="radio" name="payment" value={id} checked={selectedPayment === id} disabled={disabled} onChange={() => setPaymentMethod(id)} />
+                  <Icon className="mt-0.5 flex-none" size={20} aria-hidden="true" />
+                  <span>
+                    <span className="block font-bold">{UI.paymentOptions[id][lang]}</span>
+                    <span className="mt-1 block text-sm leading-5 text-brand-text-muted">
+                      {disabled && !loading ? UI.onlinePaymentMinimum[lang] : UI.paymentHelp[id][lang]}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              )
+            })}
           </div>
         </fieldset>
 

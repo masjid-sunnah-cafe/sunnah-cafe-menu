@@ -47,10 +47,21 @@ supabase secrets set SUMUP_API_KEY=... SUMUP_MERCHANT_CODE=... PUBLIC_SITE_URL=h
 ```sh
 supabase functions deploy create-order
 supabase functions deploy get-order-status
+supabase functions deploy create-sumup-checkout --no-verify-jwt
 supabase functions deploy sumup-webhook --no-verify-jwt
 ```
 
-Online prices are recalculated from the database. A SumUp redirect never marks an order paid: `sumup-webhook` retrieves the checkout from SumUp and atomically verifies the merchant, currency, amount, and status first.
+Online prices are recalculated from the database. A SumUp redirect never marks an order paid: `sumup-webhook` and `get-order-status` retrieve the checkout from SumUp and atomically verify the merchant, currency, amount, and status first.
+
+### Online payment: payment link or Hosted Checkout
+
+By default, "Pay now" opens the fixed SumUp payment link and staff confirm the payment manually. SumUp Hosted Checkout can be tested in one browser without affecting customers:
+
+- `https://<site>/?sumup=hosted` creates checkouts with the webhook and expiry fields.
+- `https://<site>/?sumup=minimal` sends only the fields from SumUp's Hosted Checkout example; payment is confirmed when the order page polls `get-order-status`.
+- `https://<site>/?sumup=off` returns the browser to the payment link.
+
+Once Hosted Checkout works, set `VITE_SUMUP_HOSTED_CHECKOUT=true` in Vercel to use it for every customer. SumUp declines online payments below EUR 1.00, so checkout disables online payment for smaller orders.
 
 Cash and card-on-fulfillment orders enter a 10-minute staff approval window. Physical SumUp reader payments are recorded manually by authenticated staff because SumUp POS Lite does not expose a public order-queue API.
 

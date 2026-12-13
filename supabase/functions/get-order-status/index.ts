@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts'
+import { syncSumupCheckout } from '../_shared/sumup.ts'
 
 async function sha256(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value)
@@ -24,7 +25,8 @@ Deno.serve(async (request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
-    const { data: order, error } = await admin
+    const tokenHash = await sha256(statusToken)
+    const loadOrder = () => admin
       .from('orders')
       .select(`
         id,
@@ -43,10 +45,32 @@ Deno.serve(async (request) => {
         order_items (dish_id, name, selections, unit_price_cents, quantity, line_total_cents)
       `)
       .eq('id', orderId)
-      .eq('status_token_hash', await sha256(statusToken))
+      .eq('status_token_hash', tokenHash)
       .maybeSingle()
 
+    let { data: order, error } = await loadOrder()
     if (error || !order) return jsonResponse({ error: 'Order not found.' }, 404)
+
+    // Confirms Hosted Checkout payments even when SumUp's webhook is late or not requested.
+    if (order.payment_method === 'sumup_online' && order.status === 'awaiting_payment') {
+      const { data: attempts } = await admin
+        .from('payment_attempts')
+        .select('sumup_checkout_id')
+        .eq('order_id', order.id)
+        .eq('status', 'pending')
+        .not('sumup_checkout_id', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(3)
+      if (attempts?.length) {
+        for (const attempt of attempts) {
+          await syncSumupCheckout(admin, attempt.sumup_checkout_id).catch((syncError) => {
+            console.error('SumUp status check failed', attempt.sumup_checkout_id, syncError)
+          })
+        }
+        const refreshed = await loadOrder()
+        if (refreshed.data) order = refreshed.data
+      }
+    }
 
     return jsonResponse({
       id: order.id,

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import type { HostedCheckoutMode } from '../lib/onlinePayment'
 import type { CartItem, FulfillmentLocation, Order, PaymentMethod } from '../lib/types'
 
 async function getFunctionErrorMessage(error: unknown, fallback: string): Promise<string> {
@@ -55,10 +56,10 @@ export async function getOrderStatus(orderId: string, statusToken: string): Prom
   return data
 }
 
-export async function startSumupPayment(orderId: string, statusToken: string): Promise<string> {
+export async function startSumupPayment(orderId: string, statusToken: string, mode: HostedCheckoutMode): Promise<string> {
   if (!supabase) throw new Error('Ordering requires a configured Supabase project.')
   const { data, error } = await supabase.functions.invoke<{ checkoutUrl: string }>('create-sumup-checkout', {
-    body: { orderId, statusToken },
+    body: { orderId, statusToken, minimal: mode === 'minimal' },
   })
   if (error) throw new Error(await getFunctionErrorMessage(error, 'Could not start payment.'))
   if (!data?.checkoutUrl) throw new Error('The payment service returned an invalid response.')
